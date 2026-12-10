@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Turn budget",
+    "description": "Bounds one turn with step, tool-call, and token thresholds. At the wrap-up threshold the model is told to finish with the evidence it already has; the ceiling only brakes a model that ignores that. Every threshold is editable on the plugin's own page, and saving applies it immediately."
+  }
+}

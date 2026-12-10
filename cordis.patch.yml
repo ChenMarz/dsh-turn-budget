@@ -1,0 +1,16 @@
+# Turn budget: warn early, then bound hard.
+#
+# The soft values decide when the model is told to start wrapping up; the hard
+# values are the backstop for a model that ignores it. Keep soft < hard.
+# Wrong-way values are clamped at runtime, so this file can be edited freely;
+# the plugin's own page in Web saves here through the config editor.
+- insert:
+    - id: turn-budget
+      name: '@local/dsh-turn-budget'
+      config:
+        softSteps: 15
+        hardSteps: 25
+        softToolCalls: 20
+        maxToolCallsPerTurn: 30
+        softTokens: 500000
+        hardTokens: 1000000
