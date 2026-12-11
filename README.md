@@ -163,12 +163,16 @@ turn 10 → error: session event "user/message" at seq 1867
 
 ### 坑 4：schemastery 解析不到
 
-`Config` 需要真实的 schemastery schema，不能手写桩件。解法：在包内建一个符号链接指向 profile 里已有的那份：
+`Config` 需要真实的 schemastery schema，不能手写桩件。用插件管理页「添加插件」
+安装时，DSH 会自动在包内建好这个符号链接，无需手工干预：
 
 ```
 node_modules/@deepseek-ai/schemastery
   -> D:\code\DSHFiles\profiles\desktop\node_modules\@deepseek-ai\schemastery
 ```
+
+**只有手工改 profile 的 `package.json`（不走安装流程）才需要自己建这个链接**，
+否则加载时会报 `ERR_MODULE_NOT_FOUND`。这也是强烈建议走「添加插件」的原因。
 
 ---
 
@@ -190,15 +194,22 @@ node_modules/@deepseek-ai/schemastery
 - **P0-2 有现场实证**：实测中一次 `edit` 工具调用被插件自身以 `deny` 拦下，返回
   `本轮预算已到上限（本轮已用 542154 tokens，达到 500000 硬上限），请基于已有信息直接给出结论。`
   —— 该 reason 格式由本次新代码生成，证明「token 到顶后工具真的被拒」在真实宿主里成立。
+  （这条记录产生时硬上限还是 500000，现已调到 1000000。）
 - **插件已激活**：`plugin_manager` 中 `@local/dsh-turn-budget` 为 `enabled: true, installed: true`。
+- **配置界面可用（人工确认，2026-12-10）**：
+  - 插件详情页渲染正常，卡片、图标、描述都显示正确；
+  - `plugins.bundle.config` 挂载出的六个输入框齐全，可编辑；
+  - 实际在页面上把六个参数改成 `15 / 25 / 20 / 30 / 500000 / 1000000` 并保存成功，
+    随后 `limitsFrom()` 读到的正是这组值 —— **软阈值 `softSteps: 15` 在真实会话第 15 步
+    准时触发提醒，反向证明保存结果确实落到了运行中的 Host**。
+  - 这一条同时证实了 `configForms` 快照形状 `{ value, revision, writable }` 与
+    `form.mutate(ops, revision)` 的用法是对的。
 
 ### 未验证
 
-- **配置界面的浏览器渲染**。`plugins.bundle.config` / `plugins.row.config` 的挂载逻辑是照官方 `ui-settings-agent-loop` 的写法实现的，但没在真实页面点过。
-  - 需要人确认：卡片/图标/描述是否正常、点进去有无六个输入框、改数字保存是否提示"已保存"。
-  - 若页面空白或控制台报 `slot entry crashed`，说明挂载有问题。
-- **`state.value[field]` 的快照形状**：`client.js` 假定 configForms 快照是 `{ value, revision, writable }`，未对照宿主实现。
-- **`reject` 是否接受 `reason` 字段**：按 `deny` 的用法类比添加，未读 agent-loop 的 decision 处理。
+- **`reject` 是否接受并展示 `reason` 字段**：按 `deny` 的用法类比添加，未读 agent-loop
+  对 `reject` decision 的处理。代码确实会带上 `reason`，但界面是否展示没实测过
+  （只有命中「硬上限后仍不收尾」的二次兜底才会走到这里，日常很难触发）。
 
 
 ---
@@ -224,31 +235,35 @@ node_modules/@deepseek-ai/schemastery
 
 注意 `node_modules/` 不需要拷（里面只是指向当前 profile 的 `@deepseek-ai/schemastery` 符号链接，拷过去反而是错的链接）；DSH 安装时会自己解析。
 
-**方案 B：Git（要跨机器同步改动时用这个）**
+**方案 B：Git（要跨机器同步改动时用这个，仓库已建好）**
 
-在项目根建仓库并推送到 GitHub 私有仓：
+仓库地址：<https://github.com/ChenMarz/dsh-turn-budget>（私有）
+
+这台机器上已经完成 `git init` + 首次提交 + push，日常改动用：
 
 ```powershell
 cd "D:\code\DSHWorkSpaces\dsh function\turn-budget"
-git init
 git add .
-git commit -m "turn-budget: 单轮预算插件，33 项集成测试通过"
-git branch -M main
-git remote add origin https://github.com/<你的账号>/dsh-turn-budget.git
-git push -u origin main
+git commit -m "说明这次改了什么"
+git push
 ```
 
 新机器上：
 
 ```powershell
-git clone https://github.com/<你的账号>/dsh-turn-budget.git
+git clone https://github.com/ChenMarz/dsh-turn-budget.git
 ```
 
-再从插件管理页添加这个克隆目录。
+再从插件管理页「添加插件」填这个克隆目录的绝对路径。
 
-`.gitignore` 已排除 `node_modules/`。`package.json` 里 `"private": true` 只阻止 `npm publish`，不影响 git 推送。
+> 国内网络下 push 偶发 `Recv failure: Connection was reset`，**原样重试通常就能成功**，
+> 不需要配代理。
 
-**方案 C：Git 但只应用配置（不想带代码）**
+`.gitignore` 已排除 `node_modules/`；`.gitattributes` 统一了换行符，避免 Windows 与
+macOS/Linux 之间来回改文件时产生整文件 diff。`package.json` 里 `"private": true`
+只阻止 `npm publish`，不影响 git 推送。
+
+**方案 C：只同步参数（不想带代码）**
 
 如果新机器上插件已装好、只想同步六个参数，不必用 git——直接在配置页填一遍，或把 README 第二节那段 YAML 贴进新机器的 `cordis.patch.yml`。
 
@@ -261,3 +276,4 @@ git clone https://github.com/<你的账号>/dsh-turn-budget.git
 1. **观察几轮真实使用后微调步数**——15/25、20/30 是按实测定的，合适的值仍取决于真实任务的步数分布。
 2. **`reject` 的 `reason` 是否被宿主渲染**——我们确实发出了，但没验证界面是否展示。
 3. **`softToolCalls` 与 `maxToolCallsPerTurn` 的间距仍偏大**（20 → 30 留了 10 次余量）。若想让工具次数这一档更早介入，可再收一点。
+4. **`client.js` 每次渲染都注入一段 `<style>`**——风格标签挂在组件树里，切换页面时可能残留重复。当前没有视觉问题，属于可优化项而非缺陷。
